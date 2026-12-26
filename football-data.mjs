@@ -23,7 +23,7 @@ export function normalizeFD(item){
 export function normalizeStandings(body){
  if(!Array.isArray(body?.standings))return {};
  // Only use overall league standings; never compare teams across independent tournament groups.
- const total=body.standings.filter(s=>s?.type==="TOTAL"&&!s.group&&Array.isArray(s.table));
+ const total=body.standings.filter(s=>s?.type==="TOTAL"&&(!s.group||s.group==="Matchday")&&Array.isArray(s.table));
  if(total.length!==1)return {};
  const rows={};
  for(const t of total[0].table){if(validId(t?.team?.id)&&Number.isSafeInteger(t.playedGames)&&t.playedGames>=3&&Number.isFinite(t.points)&&Number.isFinite(t.goalDifference)){
@@ -55,7 +55,7 @@ export async function fetchDay({token,previous={},now=Date.now(),fetcher=fetch})
  const map=new Map();for(const item of body.matches){const g=normalizeFD(item);if(g&&!map.has(g.id))map.set(g.id,g);}
  const tomorrow=shiftDay(date,1);
  const games=[...map.values()].filter(g=>[today,tomorrow].includes(localDay(new Date(g.kickoff)))).sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff));
- const tables={};for(const [code,t] of Object.entries(previous.tables||{}))if(COMPETITIONS.includes(code)&&t&&now-t.updatedAt<12*3600000)tables[code]=t;
+ const tables={};for(const [code,t] of Object.entries(previous.ratingVersion===2?(previous.tables||{}):{}))if(COMPETITIONS.includes(code)&&t&&now-t.updatedAt<(Object.keys(t.rows||{}).length?12*3600000:REFRESH_MS))tables[code]=t;
  // Maximum five requests in one cycle: one matches list plus four stale standings.
  const codes=[...new Set(games.filter(x=>x.status==="scheduled"&&Date.parse(x.kickoff)>now).map(x=>x.code))].filter(c=>!tables[c]).slice(0,4);
  await Promise.all(codes.map(async c=>{try{const s=await read("competitions/"+c+"/standings");tables[c]={updatedAt:now,rows:normalizeStandings(s)}}catch{tables[c]={updatedAt:now,rows:{}}}}));
@@ -68,6 +68,6 @@ export async function fetchDay({token,previous={},now=Date.now(),fetcher=fetch})
  });
  const archive=new Map();
  for(const g of [...(previous.results||[]),...(previous.games||[]),...[...map.values()].map(publicGame)])if(["finished","cancelled"].includes(g.status)&&now-Date.parse(g.kickoff)<14*86400000)archive.set(g.id,g);
- return {mode:"live-data",source:FD_SOURCE,date:today,updatedAt:new Date(now).toISOString(),intervalMinutes:15,error:false,limited:normalized.length>1000,games:normalized.slice(0,1000),results:[...archive.values()].sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,4000),tables};
+ return {mode:"live-data",source:FD_SOURCE,date:today,updatedAt:new Date(now).toISOString(),intervalMinutes:15,error:false,limited:normalized.length>1000,games:normalized.slice(0,1000),results:[...archive.values()].sort((a,b)=>Date.parse(b.kickoff)-Date.parse(a.kickoff)).slice(0,4000),ratingVersion:2,tables};
 }
 export function demoOdds(game){return illustrativeOdds(game,{});}
