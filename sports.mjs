@@ -48,6 +48,6 @@ export function validSnapshot(raw){
  if(!raw||!["live-data","unavailable","demo"].includes(raw.mode)||!Array.isArray(raw.games)||!Array.isArray(raw.results||[]))return false;
  if(raw.games.length>1000||(raw.results||[]).length>4000)return false;
  if(raw.mode==="demo")return true;
- const valid=g=>g&&typeof g.id==="string"&&/^api-[1-9][0-9]*$/.test(g.id)&&typeof g.home==="string"&&typeof g.away==="string"&&typeof g.league==="string"&&typeof g.statusLabel==="string"&&["scheduled","playing","finished","cancelled","unknown"].includes(g.status)&&Number.isFinite(Date.parse(g.kickoff))&&(g.homeScore==null||int(g.homeScore)!==null)&&(g.awayScore==null||int(g.awayScore)!==null);
+ const valid=g=>g&&typeof g.id==="string"&&/^(?:api|fd)-[1-9][0-9]*$/.test(g.id)&&typeof g.home==="string"&&typeof g.away==="string"&&typeof g.league==="string"&&typeof g.statusLabel==="string"&&["scheduled","playing","finished","cancelled","unknown"].includes(g.status)&&Number.isFinite(Date.parse(g.kickoff))&&(g.homeScore==null||int(g.homeScore)!==null)&&(g.awayScore==null||int(g.awayScore)!==null)&&(!g.odds||([g.odds.home,g.odds.draw,g.odds.away].every(x=>Number.isFinite(x)&&x>=1&&x<=100)&&["classificacao","estimativa-neutra"].includes(g.odds.basis)));
  return [...raw.games,...(raw.results||[])].every(valid)&&(raw.updatedAt==null||Number.isFinite(Date.parse(raw.updatedAt)));
 }
