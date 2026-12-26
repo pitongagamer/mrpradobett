@@ -1,0 +1,8 @@
+name = "mrprado-football-snapshot"
+main = "worker.mjs"
+compatibility_date = "2026-12-26"
+[triggers]
+crons = ["*/20 * * * *"]
+[[kv_namespaces]]
+binding = "SPORTS_KV"
+id = "REPLACE_WITH_AUTHORIZED_FREE_KV_NAMESPACE_ID"

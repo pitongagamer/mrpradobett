@@ -1,264 +1,79 @@
-let esporteFiltroAtual = 'todos';
-let selecoesAposta = []; 
-
-function mudarAba(aba) {
-    document.querySelectorAll('.view-section').forEach(el => {
-        el.classList.remove('active');
-        el.style.display = 'none';
-    });
-    
-    document.querySelectorAll('.btn-topo').forEach(el => el.classList.remove('active'));
-
-    if (aba === 'cliente') {
-        const secCliente = document.getElementById('secaoCliente');
-        if (secCliente) {
-            secCliente.classList.add('active');
-            secCliente.style.display = 'block';
-        }
-        carregarJogosNaTela(esporteFiltroAtual);
-    } else if (aba === 'admin') {
-        const secAdmin = document.getElementById('secaoAdmin');
-        if (secAdmin) {
-            secAdmin.classList.add('active');
-            secAdmin.style.display = 'block';
-        }
-    }
+import {demo,eligible,scorePrediction,validSnapshot,MAX_AGE_MS} from "./sports.mjs";
+const $=id=>document.getElementById(id),KEY="mrprado-demo-predictions-v2";
+let state={mode:"unavailable",games:[],results:[],error:false},view="games",filter="all",loading=false,initial=true,selected=null,lastRefresh=0,noticeTimer;
+const fmt=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+function load(){
+ try{const arr=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(arr)?arr.filter(p=>typeof p?.id==="string"&&Number.isInteger(p.home)&&Number.isInteger(p.away)&&p.home>=0&&p.home<=20&&p.away>=0&&p.away<=20).slice(-500):[];}catch{return []}
 }
-
-function filtrarEsporte(esporte) {
-    esporteFiltroAtual = esporte;
-    document.querySelectorAll('.sidebar ul li a').forEach(el => el.style.background = 'transparent');
-    
-    if (esporte === 'todos') {
-        document.getElementById('menuTodos').style.background = '#252525';
-        document.getElementById('tituloSecaoDestaque').innerText = '🔥 Próximas Partidas em Destaque';
-    } else if (esporte === 'Futebol') {
-        document.getElementById('menuFutebol').style.background = '#252525';
-        document.getElementById('tituloSecaoDestaque').innerText = '⚽ Partidas de Futebol';
-    } else if (esporte === 'Sinuca') {
-        document.getElementById('menuSinuca').style.background = '#252525';
-        document.getElementById('tituloSecaoDestaque').innerText = '🎱 Partidas de Sinuca';
-    }
-    mudarAba('cliente');
+let predictions=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(predictions));return true;}catch{return false;}}
+function node(tag,text,className){const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(className)e.className=className;return e;}
+function notify(msg){$("notice").textContent=msg;$("notice").classList.add("show");clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$("notice").classList.remove("show"),3500);}
+const resultMap=()=>new Map([...(state.results||[]),...(state.games||[])].map(g=>[g.id,g]));
+function initials(name){return name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,3).join("").toLocaleUpperCase("pt-BR");}
+function settle(){
+ const map=resultMap();let changed=false;
+ for(const p of predictions){const game=map.get(p.id);if(!game)continue;if(game.status==="cancelled"){if(!p.cancelled||p.points!=null){p.cancelled=true;p.points=null;p.result=null;changed=true;}continue;}
+ const points=scorePrediction(p,game);if(points!==null&&(p.points!==points||p.result?.[0]!==game.homeScore||p.result?.[1]!==game.awayScore||p.cancelled)){p.points=points;p.cancelled=false;p.result=[game.homeScore,game.awayScore];changed=true;}}
+ if(changed)save();
 }
-
-function carregarJogosNaTela(filtro = 'todos') {
-    const container = document.getElementById('listaJogosCliente');
-    if (!container) return;
-
-    db.ref('mrprado_jogos').on('value', (snapshot) => {
-        let dados = snapshot.val();
-        let listaJogos = [];
-        
-        if (dados) {
-            listaJogos = Object.keys(dados).map(key => ({ id: key, ...dados[key] }));
-        }
-
-        if (filtro !== 'todos') {
-            listaJogos = listaJogos.filter(j => j.esporte === filtro);
-        }
-
-        if (listaJogos.length === 0) {
-            container.innerHTML = '<p style="color: #888; text-align:center; padding: 30px;">Nenhuma partida encontrada nesta categoria.</p>';
-            return;
-        }
-
-        let html = '';
-        listaJogos.forEach(jogo => {
-            let icone = jogo.esporte === 'Futebol' ? '⚽' : '🎱';
-            let oddC = Number(jogo.odds?.casa || 2.00);
-            let oddE = Number(jogo.odds?.empate || 3.00);
-            let oddV = Number(jogo.odds?.visitante || 2.00);
-
-            let selC = selecoesAposta.find(s => s.jogoId === jogo.id && s.tipoAposta === '1');
-            let selE = selecoesAposta.find(s => s.jogoId === jogo.id && s.tipoAposta === 'Empate');
-            let selV = selecoesAposta.find(s => s.jogoId === jogo.id && s.tipoAposta === '2');
-
-            html += `
-                <div style="background: #222; padding: 15px 20px; margin-bottom: 12px; border-radius: 6px; border: 1px solid #2d2d2d;">
-                    <div style="font-size: 0.75rem; color: #aaa; margin-bottom: 8px; text-transform: uppercase; font-weight: bold;">${icone} ${jogo.esporte} • ${jogo.local} (${jogo.dataHora})</div>
-                    <div style="font-weight: bold; font-size: 1.05rem; margin-bottom: 12px; color: #fff;">${jogo.timeCasa} x ${jogo.timeVisitante}</div>
-                    <div style="display: flex; gap: 10px;">
-                        <button onclick="alternarSelecao('${jogo.id}', '1', '${jogo.timeCasa} x ${jogo.timeVisitante}', ${oddC})" style="flex: 1; background: ${selC ? 'var(--color-primary, #f39c12)' : '#2a2a2a'}; color: #fff; border: 1px solid ${selC ? '#fff' : '#3d3d3d'}; padding: 10px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.8rem;">1 (${jogo.timeCasa})</span>
-                            <span style="font-weight: bold;">${oddC.toFixed(2)}</span>
-                        </button>
-                        <button onclick="alternarSelecao('${jogo.id}', 'Empate', '${jogo.timeCasa} x ${jogo.timeVisitante}', ${oddE})" style="flex: 1; background: ${selE ? 'var(--color-primary, #f39c12)' : '#2a2a2a'}; color: #fff; border: 1px solid ${selE ? '#fff' : '#3d3d3d'}; padding: 10px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.8rem;">Empate (X)</span>
-                            <span style="font-weight: bold;">${oddE.toFixed(2)}</span>
-                        </button>
-                        <button onclick="alternarSelecao('${jogo.id}', '2', '${jogo.timeCasa} x ${jogo.timeVisitante}', ${oddV})" style="flex: 1; background: ${selV ? 'var(--color-primary, #f39c12)' : '#2a2a2a'}; color: #fff; border: 1px solid ${selV ? '#fff' : '#3d3d3d'}; padding: 10px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.8rem;">2 (${jogo.timeVisitante})</span>
-                            <span style="font-weight: bold;">${oddV.toFixed(2)}</span>
-                        </button>
-                    </div>
-                </div>
-            `;
-        });
-        container.innerHTML = html;
-    });
+function status(){
+ const e=$("data-status");e.replaceChildren();e.className="data-status";
+ if(state.mode==="demo"){e.classList.add("demo");e.append(node("strong","MODO DEMONSTRAÇÃO • CLUBES FICTÍCIOS"),node("span","A fonte real ainda não está configurada. Não há partidas ao vivo ou placares reais nesta demonstração."));}
+ else if(state.mode==="unavailable"){e.classList.add("error");e.append(node("strong","DADOS REAIS INDISPONÍVEIS"),node("span","Fonte: "+(state.source||"API-Football")+". Nenhuma partida fictícia será apresentada como real."));}
+ else{const stale=state.error||!state.updatedAt||Date.now()-Date.parse(state.updatedAt)>MAX_AGE_MS;
+ if(stale)e.classList.add("error");e.append(node("strong",stale?"FONTE COM ATRASO • PALPITES BLOQUEADOS":"PLACARES ATUALIZADOS A CADA 20 MIN (PLANO GRÁTIS)"),node("span","Fonte: "+state.source+" · Última atualização: "+(state.updatedAt?fmt.format(new Date(state.updatedAt))+" (Brasília)":"indisponível")+". O status da partida pode ter atraso. Cobertura conforme disponibilidade do provedor."));if(state.limited)e.append(node("span","Exibição limitada às primeiras 1.000 partidas do snapshot."));}
 }
-
-function alternarSelecao(jogoId, tipoAposta, partidaNome, oddValor) {
-    let index = selecoesAposta.findIndex(s => s.jogoId === jogoId);
-    if (index > -1) {
-        if (selecoesAposta[index].tipoAposta === tipoAposta) {
-            selecoesAposta.splice(index, 1);
-        } else {
-            selecoesAposta[index].tipoAposta = tipoAposta;
-            selecoesAposta[index].oddValor = oddValor;
-        }
-    } else {
-        selecoesAposta.push({ jogoId, partidaName: partidaNome, tipoAposta, oddValor });
-    }
-    carregarJogosNaTela(esporteFiltroAtual); 
-    atualizarBoletim();
+function card(game){
+ const el=node("article",null,"game-card"),head=node("header");head.append(node("span",game.league+(game.country?" · "+game.country:""),"league"),node("span",game.statusLabel,"badge "+(state.mode==="demo"?"demo":game.status)));
+ const teams=node("div",null,"teams");for(const [key,name] of [["home",game.home],["away",game.away]]){
+ const team=node("div",null,"team "+key);team.append(node("span",initials(name),"crest"),node("strong",name));if(key==="away"){const has=game.homeScore!=null&&game.awayScore!=null;teams.append(node("span",has?game.homeScore+" × "+game.awayScore:"VS","versus"));}teams.append(team);}
+ const kickoff=node("span",fmt.format(new Date(game.kickoff))+" · Brasília"+(game.elapsed!=null?" · "+game.elapsed+" min no último registro":""),"kickoff");
+ const p=predictions.find(x=>x.id===game.id),btn=node("button",eligible(game,state)?(p?"Editar palpite "+p.home+" × "+p.away:"Dar palpite gratuito"):(p?"Meu palpite: "+p.home+" × "+p.away:"Palpite indisponível"),"primary");btn.type="button";btn.disabled=!eligible(game,state);btn.addEventListener("click",()=>open(game.id));
+ el.append(head,teams,kickoff,btn,node("small",state.mode==="demo"?"Partida fictícia. Não representa jogo real.":game.status==="scheduled"?"Palpite encerra no início da partida.":"Status da fonte, sujeito a atraso.","card-note"));return el;
 }
-
-function removerSelecao(jogoId) {
-    selecoesAposta = selecoesAposta.filter(s => s.jogoId !== jogoId);
-    carregarJogosNaTela(esporteFiltroAtual); 
-    atualizarBoletim();
+function showGames(){
+ $("simulate-demo").hidden=state.mode!=="demo";
+ const q=$("search").value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,""),list=$("games-list");list.replaceChildren();
+ const games=state.games.filter(g=>(filter==="all"||g.status===filter)&&(!q||[g.home,g.away,g.league,g.country].join(" ").toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(q)));
+ if(!games.length){list.append(node("p",initial?"Carregando partidas…":state.mode==="unavailable"?"Aguarde uma atualização da fonte.":"Nenhuma partida neste filtro.","empty"));return;}
+ games.forEach(g=>list.append(card(g)));
 }
-
-function atualizarBoletim() {
-    const container = document.getElementById('conteudoAposta');
-    if (!container) return;
-
-    if (selecoesAposta.length === 0) {
-        container.innerHTML = '<p style="font-size: 0.85rem; color: #888;">Nenhuma aposta selecionada. Clique nas odds para montar seu bilhete.</p>';
-        return;
-    }
-
-    let oddTotal = selecoesAposta.reduce((acc, curr) => acc * curr.oddValor, 1);
-
-    let html = '';
-    selecoesAposta.forEach(s => {
-        html += `
-            <div style="background: #252525; padding: 10px; border-radius: 4px; margin-bottom: 8px; font-size: 0.85rem; border-left: 3px solid #f39c12; position: relative;">
-                <button onclick="removerSelecao('${s.jogoId}')" style="position: absolute; top: 5px; right: 8px; background: none; border: none; color: #ff6b6b; cursor: pointer; font-weight: bold;">×</button>
-                <div style="font-weight:bold; color:#fff;">${s.partidaName}</div>
-                <div>Palpite: <strong>${s.tipoAposta}</strong> (Odd: ${s.oddValor.toFixed(2)})</div>
-            </div>
-        `;
-    });
-
-    html += `
-        <div style="margin-top: 15px; border-top: 1px solid #333; padding-top: 10px;">
-            <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.9rem;">
-                <span>Odd Total:</span>
-                <strong style="color:#f39c12;">${oddTotal.toFixed(2)}</strong>
-            </div>
-            <div style="margin-bottom:10px;">
-                <label style="font-size:0.8rem;">Valor (R$)</label>
-                <input type="number" id="inputValorAposta" value="10.00" step="5.00" min="1.00" oninput="calcularRetorno(${oddTotal})" style="width:100%; padding:6px; background:#2a2a2a; color:#fff; border:1px solid #444; border-radius:4px;">
-            </div>
-            <div style="display:flex; justify-content:space-between; margin-bottom:12px; font-size:0.9rem;">
-                <span>Retorno Potencial:</span>
-                <strong id="lblRetornoPotencial" style="color: #4cd137;">R$ ${(10.00 * oddTotal).toFixed(2).replace('.', ',')}</strong>
-            </div>
-            <button onclick="criarAposta(${oddTotal})" style="background: #f39c12; color: #000; border: none; padding: 10px; width: 100%; font-weight: bold; cursor: pointer; border-radius: 4px;">Fazer Aposta</button>
-        </div>
-    `;
-    container.innerHTML = html;
+function showPredictions(){
+ settle();const all=predictions.filter(p=>!p.demo),demos=predictions.filter(p=>p.demo);
+ $("score-total").textContent=all.reduce((n,p)=>n+(p.points||0),0);$("total-predictions").textContent=all.length;$("exact-predictions").textContent=all.filter(p=>p.points===3).length;$("outcome-predictions").textContent=all.filter(p=>p.points===1).length;
+ const list=$("predictions-list");list.replaceChildren();
+ if(!predictions.length){list.append(node("p","Você ainda não salvou palpites neste aparelho.","empty"));return;}
+ for(const [group,items] of [["Partidas reais",all],["Demonstração — "+demos.reduce((n,p)=>n+(p.points||0),0)+" pontos de teste (separados)",demos]])if(items.length){list.append(node("h3",group));for(const p of [...items].reverse()){
+ const row=node("div",null,"prediction-row"),label=node("div");label.append(node("strong",p.homeName+" × "+p.awayName),node("small","Seu palpite "+p.home+" × "+p.away+(Array.isArray(p.result)?" · Final "+p.result.join(" × "):"")));row.append(label,node("b",p.cancelled?"Cancelada / adiada":p.points!=null?p.points+" pontos":"Aguardando resultado"));list.append(row);}}
 }
-
-function calcularRetorno(oddTotal) {
-    let valor = parseFloat(document.getElementById('inputValorAposta').value) || 0;
-    let retorno = valor * oddTotal;
-    const lbl = document.getElementById('lblRetornoPotencial');
-    if (lbl) lbl.innerText = `R$ ${retorno.toFixed(2).replace('.', ',')}`;
+function render(){status();showGames();showPredictions();}
+function switchView(name){if(!["games","predictions","rules"].includes(name))return;view=name;for(const id of ["games","predictions","rules"])$(id+"-view").hidden=id!==name;document.querySelectorAll(".nav-btn").forEach(b=>{b.classList.toggle("active",b.dataset.view===name);if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});window.scrollTo({top:0,behavior:"auto"});}
+function open(id){
+ const game=state.games.find(g=>g.id===id);if(!eligible(game,state)){notify("Esta partida não está disponível para novos palpites.");return;}
+ const p=predictions.find(x=>x.id===id);selected=id;$("modal-title").textContent="Seu palpite";$("modal-info").textContent=game.home+" × "+game.away+(state.mode==="demo"?" • Exemplo fictício":"");$("home-label").textContent=game.home;$("away-label").textContent=game.away;$("home-score").value=p?.home??0;$("away-score").value=p?.away??0;$("modal-message").textContent="";$("prediction-modal").showModal();
 }
-
-function criarAposta(oddTotal) {
-    let usuarioSalvo = JSON.parse(localStorage.getItem('mrprado_usuario_ativo'));
-    if (!usuarioSalvo) {
-        alert("Você precisa estar logado para fazer uma aposta!");
-        abrirModalAuth('entrar');
-        return;
-    }
-
-    let valorAposta = parseFloat(document.getElementById('inputValorAposta').value) || 0;
-    if (valorAposta <= 0) {
-        alert("Digite um valor válido.");
-        return;
-    }
-
-    if (usuarioSalvo.saldo < valorAposta) {
-        alert("Saldo insuficiente! Faça um depósito para continuar.");
-        return;
-    }
-
-    usuarioSalvo.saldo -= valorAposta;
-    db.ref('mrprado_contas/' + usuarioSalvo.telefone).update({ saldo: usuarioSalvo.saldo });
-    localStorage.setItem('mrprado_usuario_ativo', JSON.stringify(usuarioSalvo));
-    atualizarInterfaceLogado(usuarioSalvo.nome, usuarioSalvo.saldo);
-
-    let retornoPotencial = valorAposta * oddTotal;
-
-    let novaAposta = {
-        id: Date.now(),
-        usuario: usuarioSalvo.nome,
-        data: new Date().toLocaleString('pt-BR'),
-        selecoes: [...selecoesAposta],
-        oddTotal: oddTotal,
-        valorAposta: valorAposta,
-        retornoPotencial: retornoPotencial,
-        status: 'Pendente'
-    };
-
-    db.ref('mrprado_historico_apostas').push(novaAposta);
-
-    selecoesAposta = [];
-    carregarJogosNaTela(esporteFiltroAtual);
-    document.getElementById('conteudoAposta').innerHTML = '<p style="color: #4cd137; font-size: 0.9rem; font-weight: bold; text-align:center;">✅ Aposta realizada com sucesso e registrada na nuvem!</p>';
+$("prediction-form").addEventListener("submit",e=>{
+ e.preventDefault();const game=state.games.find(x=>x.id===selected),home=Number($("home-score").value),away=Number($("away-score").value);if(!eligible(game,state)){$("modal-message").textContent="A partida iniciou ou os dados ficaram indisponíveis.";return;}
+ if(!Number.isInteger(home)||!Number.isInteger(away)||home<0||away<0||home>20||away>20){$("modal-message").textContent="Informe placares inteiros de 0 a 20.";return;}
+ const p={id:game.id,home,away,homeName:game.home,awayName:game.away,kickoff:game.kickoff,demo:state.mode==="demo",points:null};
+ predictions=[...predictions.filter(x=>x.id!==game.id),p].slice(-500);if(!save())notify("Palpite salvo só nesta sessão (armazenamento indisponível).");else notify("Palpite gratuito salvo!");$("prediction-modal").close();render();
+});
+document.querySelector(".modal-close").addEventListener("click",()=>$("prediction-modal").close());document.querySelectorAll("[data-view]").forEach(e=>e.addEventListener("click",()=>switchView(e.dataset.view)));
+document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(el=>el.setAttribute("aria-pressed",String(el===b)));showGames();}));
+$("search").addEventListener("input",showGames);
+$("reset-points").addEventListener("click",()=>{if(!confirm("Apagar todos os seus palpites e pontos salvos neste aparelho?"))return;predictions=[];save();render();notify("Dados locais removidos.");});
+async function refresh(manual=false){
+ if(loading)return;if(manual&&Date.now()-lastRefresh<30000){notify("Aguarde 30 segundos antes de atualizar novamente.");return;}lastRefresh=Date.now();loading=true;$("refresh").disabled=true;
+ try{
+ const res=await fetch("./api/football",{cache:"no-store",headers:{accept:"application/json"},signal:AbortSignal.timeout(10000)});
+ if(!res.headers.get("content-type")?.includes("application/json"))throw Error("no connector");
+ const result=await res.json();if(!validSnapshot(result))throw Error("invalid snapshot");
+ if(result.mode==="demo"){if(state.mode!=="demo")state=demo();}
+ else if(result.mode==="unavailable"&&state.mode==="live-data"){state={...state,error:true};}
+ else state=result;
+ }catch{if(state.mode==="live-data")state={...state,error:true};else if(state.mode!=="unavailable"||initial)state=demo();}
+ finally{loading=false;initial=false;$("refresh").disabled=false;render();}
 }
-
-function carregarHistoricoApostasNaTela() {
-    const container = document.getElementById('listaHistoricoApostas');
-    if (!container) return;
-
-    container.style.maxHeight = "450px";
-    container.style.overflowY = "auto";
-
-    db.ref('mrprado_historico_apostas').on('value', (snapshot) => {
-        let dados = snapshot.val();
-        if (!dados) {
-            container.innerHTML = '<p style="color: #888; text-align:center; padding: 20px; font-size: 0.8rem;">Nenhuma aposta recente.</p>';
-            return;
-        }
-
-        let historico = Object.keys(dados).map(key => dados[key]).reverse();
-
-        let html = '';
-        historico.forEach(aposta => {
-            let itensStr = '';
-            if (aposta.selecoes) {
-                aposta.selecoes.forEach(s => {
-                    itensStr += `<div style="font-size: 0.75rem; color: #ccc;">⚽ ${s.partidaName} — <strong style="color:#4cd137;">${s.tipoAposta}</strong> (${s.oddValor.toFixed(2)})</div>`;
-                });
-            }
-
-            html += `
-                <div style="background: #1f1f1f; border: 1px solid #333; border-left: 3px solid #f39c12; border-radius: 6px; padding: 10px; margin-bottom: 10px; font-size: 0.8rem;">
-                    <div style="display: flex; justify-content: space-between; color: #888; font-size: 0.7rem; margin-bottom: 4px;">
-                        <span>👤 <strong>${aposta.usuario}</strong></span>
-                        <span>${aposta.data}</span>
-                    </div>
-                    <div style="margin-bottom: 6px;">${itensStr}</div>
-                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem; background: rgba(0,0,0,0.3); padding: 4px 6px; border-radius: 4px;">
-                        <span>Total: <strong>${aposta.oddTotal.toFixed(2)}</strong></span>
-                        <span>Aposta: <strong>R$ ${aposta.valorAposta.toFixed(2).replace('.', ',')}</strong></span>
-                        <span style="color: #4cd137;">Retorno: <strong>R$ ${aposta.retornoPotencial.toFixed(2).replace('.', ',')}</strong></span>
-                    </div>
-                </div>
-            `;
-        });
-        container.innerHTML = html;
-    });
-}
-
-window.onload = function() {
-    carregarJogosNaTela('todos');
-    carregarHistoricoApostasNaTela();
-};
+$("simulate-demo").addEventListener("click",()=>{if(state.mode!=="demo")return;const results=[[2,1],[1,1],[0,2]];state.games=state.games.map((g,i)=>g.status==="scheduled"?{...g,status:"finished",statusLabel:"Resultado simulado",homeScore:results[i%3][0],awayScore:results[i%3][1]}:g);render();notify("Resultados fictícios simulados. Pontos separados.");});
+$("refresh").addEventListener("click",()=>refresh(true));render();refresh();setInterval(()=>{if(!document.hidden)refresh()},120000);setInterval(()=>{if(!document.hidden){status();showGames()}},30000);
