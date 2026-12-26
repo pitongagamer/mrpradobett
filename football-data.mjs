@@ -1,5 +1,5 @@
 // Football-Data.org integration. No provider odds, crests, raw data or keys leave the server.
-import {localDay} from "./sports.mjs";
+import {localDay,visibleFixture} from "./sports.mjs";
 export const FD_SOURCE="Football-Data.org";
 export const REFRESH_MS=15*60*1000;
 export const COMPETITIONS=Object.freeze(["BSA","CL","PL","PD","BL1","FL1","SA","PPL","DED","ELC","WC","EC"]);
@@ -50,11 +50,11 @@ export async function fetchDay({token,previous={},now=Date.now(),fetcher=fetch})
  const read=async(path,params={})=>{const u=new URL("https://api.football-data.org/v4/"+path);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
   const res=await fetcher(u,{headers,signal:AbortSignal.timeout(7500),redirect:"error"});if(!res.ok)throw Error("Fonte de dados indisponível ("+res.status+")");return res.json();};
  // UTC inclusive dateFrom, exclusive dateTo. Include nearby UTC days for São Paulo midnight and previous-day results.
- const body=await read("matches",{dateFrom:shiftDay(date,-1),dateTo:shiftDay(date,2),competitions:COMPETITIONS.join(",")});
+ const body=await read("matches",{dateFrom:shiftDay(date,-1),dateTo:shiftDay(date,8),competitions:COMPETITIONS.join(",")});
  if(!Array.isArray(body?.matches))throw Error("Resposta inválida do provedor");
  const map=new Map();for(const item of body.matches){const g=normalizeFD(item);if(g&&!map.has(g.id))map.set(g.id,g);}
- const tomorrow=shiftDay(date,1);
- const games=[...map.values()].filter(g=>[today,tomorrow].includes(localDay(new Date(g.kickoff)))).sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff));
+ const end=shiftDay(date,6);
+ const games=[...map.values()].filter(g=>g.status==="playing"||(visibleFixture(g,now)&&localDay(new Date(g.kickoff))>=today&&localDay(new Date(g.kickoff))<=end)).sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff));
  const tables={};for(const [code,t] of Object.entries(previous.ratingVersion===2?(previous.tables||{}):{}))if(COMPETITIONS.includes(code)&&t&&now-t.updatedAt<(Object.keys(t.rows||{}).length?12*3600000:REFRESH_MS))tables[code]=t;
  // Maximum five requests in one cycle: one matches list plus four stale standings.
  const codes=[...new Set(games.filter(x=>x.status==="scheduled"&&Date.parse(x.kickoff)>now).map(x=>x.code))].filter(c=>!tables[c]).slice(0,4);

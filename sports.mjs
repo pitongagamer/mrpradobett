@@ -24,6 +24,19 @@ export function scorePrediction(prediction,game){
  if(prediction.home===game.homeScore&&prediction.away===game.awayScore)return 3;
  return Math.sign(prediction.home-prediction.away)===Math.sign(game.homeScore-game.awayScore)?1:0;
 }
+export function visibleFixture(game,now=Date.now()){
+ return !!game&&(game.status==="playing"||(game.status==="scheduled"&&Date.parse(game.kickoff)>now));
+}
+export function displayFixtures(games,now=Date.now()){
+ return games.filter(g=>visibleFixture(g,now)).sort((a,b)=>Number(b.status==="playing")-Number(a.status==="playing")||Date.parse(a.kickoff)-Date.parse(b.kickoff));
+}
+export function teamBadge(name){
+ const words=String(name).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().match(/[A-Z0-9]+/g)||[];
+ const useful=words.filter(x=>!["FC","CF","SC","AC","CA","CD","EC","AS","RC","AFC","CLUBE","CLUB","DE","DA","DO","E","FK"].includes(x));
+ const list=useful.length?useful:words;const letters=(list.length===1?list[0].slice(0,3):list.map(x=>x[0]).slice(0,3).join(""))||"FC";
+ let hash=0;for(const x of words.join(" "))hash=(Math.imul(hash,31)+x.charCodeAt(0))>>>0;
+ return {letters,color:hash%8,shape:Math.floor(hash/8)%3};
+}
 export function eligible(game,state,now=Date.now()){
  if(!game||game.status!=="scheduled"||Date.parse(game.kickoff)<=now)return false;
  if(state.mode==="demo")return true;

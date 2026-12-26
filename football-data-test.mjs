@@ -15,3 +15,27 @@ test('D1 atomic lease, one upstream request across concurrent visitors, failed s
 const f=async(u)=>{if(u.pathname.endsWith('/matches')){calls++;return Response.json({matches:[scheduled]});}return Response.json(standings);};await Promise.all([refreshIfDue(db,'test',now,f),refreshIfDue(db,'test',now,f)]);assert.equal(calls,1);
 let row=sql.prepare("SELECT value FROM sports_cache").get();const before=JSON.parse(row.value);assert.equal(before.games.length,1);assert.equal(await refreshIfDue(db,'test',now+1000,f).then(x=>x.games.length),1);assert.equal(calls,1);
 await refreshIfDue(db,'test',now+15*60000,async()=>new Response("upstream offline",{status:503}));row=sql.prepare("SELECT value FROM sports_cache").get();const after=JSON.parse(row.value);assert.equal(after.error,true);assert.equal(after.updatedAt,before.updatedAt);assert(!eligible(after.games[0],after,now+15*60000));const res=await onRequestGet({env:{SPORTS_DB:db,FOOTBALL_DATA_TOKEN:"test"},waitUntil:()=>{}});const out=await res.json();assert(!('tables' in out));assert(!JSON.stringify(out).includes('"test"'));sql.close();});
+
+test('only current and upcoming seven-day fixtures; previous-day live crosses midnight; final results retained',async()=>{
+ const t=Date.parse('2026-12-27T00:10:00-03:00');
+ const f=(id,date,status,score)=>fixture(id,date,status,"PL",score);
+ const raw=[
+  f(21,'2026-12-27T02:00:00Z','IN_PLAY',{home:1,away:0}),
+  f(22,'2026-12-27T02:05:00Z','PAUSED',{home:0,away:0}),
+  f(23,'2026-12-27T02:00:00Z','FINISHED',{home:2,away:1}),
+  f(24,'2026-12-27T02:00:00Z','TIMED'),
+  f(25,'2026-12-27T23:00:00Z','TIMED'),
+  f(26,'2027-01-02T23:00:00Z','TIMED'),
+  f(27,'2027-01-03T23:00:00Z','TIMED'),
+  f(28,'2026-12-28T23:00:00Z','CANCELLED'),
+  f(29,'2026-12-28T23:00:00Z','SUSPENDED')
+ ];
+ raw[0].minute=61;
+ const snap=await fetchDay({token:'mock-only',now:t,fetcher:async u=>u.pathname.endsWith('/matches')?Response.json({matches:raw}):Response.json(standings)});
+ assert.deepEqual(snap.games.map(x=>x.id),['fd-21','fd-22','fd-25','fd-26']);
+ assert.equal(snap.games[0].homeScore,1);assert.equal(snap.games[0].elapsed,61);
+ assert.equal(snap.games[1].statusLabel,'Intervalo');assert(!eligible(snap.games[0],snap,t));
+ assert(snap.results.some(x=>x.id==='fd-23'&&x.homeScore===2));assert(snap.results.some(x=>x.id==='fd-28'));
+ assert(!snap.games.some(x=>['finished','cancelled','unknown'].includes(x.status)));
+ assert(validSnapshot(snap));
+});

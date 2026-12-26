@@ -13,3 +13,12 @@ assert.equal((await refreshSnapshot(env,now+5000,fetcher)).skipped,true);assert.
 assert.equal((await refreshSnapshot(env,now+1200000,async()=>new Response("bad",{status:503}))).ok,false);assert.equal(value.updatedAt,updated);assert.equal(value.error,true);assert.equal(value.games.length,1);
 assert.equal((await refreshSnapshot({},now,()=>{throw Error("must not call")})).configured,false);
 });
+
+test('display filter and illustrated club badges',async()=>{
+ const {displayFixtures,teamBadge}=await import('./sports.mjs');
+ const time=Date.parse('2026-12-27T03:00:00Z');
+ const mk=(id,status,offset)=>({id,status,kickoff:new Date(time+offset).toISOString()});
+ const games=[mk('finished','finished',-60000),mk('future2','scheduled',120000),mk('overdue','scheduled',-1000),mk('live','playing',-3600000),mk('future1','scheduled',60000),mk('cancelled','cancelled',120000)];
+ assert.deepEqual(displayFixtures(games,time).map(g=>g.id),['live','future1','future2']);
+ assert.equal(teamBadge('Manchester United FC').letters,'MU');assert.equal(teamBadge('São Paulo FC').letters,'SP');assert.deepEqual(teamBadge('Chelsea FC'),teamBadge('Chelsea FC'));assert.notDeepEqual(teamBadge('Chelsea FC'),teamBadge('Nottingham Forest FC'));
+});

@@ -1,9 +1,10 @@
 import {FD_SOURCE,REFRESH_MS,fetchDay} from "../../football-data.mjs";
+import {displayFixtures} from "../../sports.mjs";
 const KEY="football-data", response=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const notReady=()=>({mode:"unavailable",source:FD_SOURCE,updatedAt:null,error:true,games:[],results:[]});
 const missing=()=>({mode:"demo",source:"Fonte ainda não configurada",games:[],results:[]});
 function parse(raw){try{return raw?JSON.parse(raw):null}catch{return null}}
-function publicSnapshot(snapshot){if(!snapshot)return notReady();const {mode,source,date,updatedAt,intervalMinutes,games,results,error,limited}=snapshot;return {mode,source,date,updatedAt,intervalMinutes,games,results,error,limited};}
+function publicSnapshot(snapshot){if(!snapshot)return notReady();const {mode,source,date,updatedAt,intervalMinutes,games,results,error,limited}=snapshot;return {mode,source,date,updatedAt,intervalMinutes,games:displayFixtures(games||[]),results,error,limited};}
 export async function refreshIfDue(db,token,now=Date.now(),fetcher=fetch){
  const row=await db.prepare("SELECT value,next_refresh FROM sports_cache WHERE key=?").bind(KEY).first();
  if(!row)throw Error("Cache não inicializado");
