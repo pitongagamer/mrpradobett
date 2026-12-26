@@ -1,83 +1,94 @@
-import {demo,eligible,scorePrediction,validSnapshot,MAX_AGE_MS,localDay} from "./sports.mjs";
-const $=id=>document.getElementById(id),KEY="mrprado-demo-predictions-v2";
-let state={mode:"unavailable",games:[],results:[],error:false},view="games",filter="all",dayFilter="today",loading=false,initial=true,selected=null,lastRefresh=0,noticeTimer;
-const fmt=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
-function load(){
- try{const arr=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(arr)?arr.filter(p=>typeof p?.id==="string"&&Number.isInteger(p.home)&&Number.isInteger(p.away)&&p.home>=0&&p.home<=20&&p.away>=0&&p.away<=20).slice(-500):[];}catch{return []}
+import {validSnapshot,eligible,localDay} from './sports.mjs';
+const $=id=>document.getElementById(id),num=new Intl.NumberFormat('pt-BR'),decimal=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const clock=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}),stamp=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+const MAX_MULT=1000,MAX_LEGS=8,MAX_STAKE=500;
+let state={mode:'unavailable',games:[],results:[],error:false},account={player:null,tickets:[],ranking:[]},sourceLoading=false,accountLoading=false,view='games',day='today',league='all',statusFilter='all',favoritesOnly=false,slip=new Map(),authMode='register',actionBusy=false,toastTimer,adTimer,adInfo=null,submitNonce=null,lastRefresh=0;
+function storage(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
+let favorites=new Set(storage('mrpradobett-favs',[]).filter?.(x=>typeof x==='string')||[]);
+const legNames={home:'1 · Casa',draw:'X · Empate',away:'2 · Visitante'};
+function n(tag,text,className){const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(className)e.className=className;return e}
+function button(text,cls,fn){const b=n('button',text,cls);b.type='button';b.addEventListener('click',fn);return b}
+function notify(text){$('toast').textContent=text;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',4500)}
+async function api(data){const response=await fetch('./api/play',{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{accept:'application/json'},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000)});const body=await response.json().catch(()=>null);if(!response.ok||!body)throw Error(body?.error||'Serviço temporariamente indisponível.');return body}
+const gameMap=()=>new Map(state.games.map(g=>[g.id,g]));
+function isPlayable(g){return !!g?.odds&&eligible(g,state)&&state.mode==='live-data'&&!state.error&&Date.now()-Date.parse(state.updatedAt)<=45*60000}
+function parseTime(g){return clock.format(new Date(g.kickoff))}
+function initials(s){return String(s).split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,3).join('').toUpperCase()}
+function labelTeam(g,choice){return choice==='home'?g.home:choice==='away'?g.away:'Empate'}
+function syncSlip(){
+ const map=gameMap();
+ for(const [id,s] of slip){const g=map.get(id);if(!g||!isPlayable(g)){slip.delete(id);continue}if(g.odds[s.choice]!==s.odd){slip.set(id,{game:g,choice:s.choice,odd:g.odds[s.choice]});submitNonce=null;notify('Uma estimativa mudou; confira antes de confirmar.')}else s.game=g}
 }
-let predictions=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(predictions));return true;}catch{return false;}}
-function node(tag,text,className){const e=document.createElement(tag);if(text!=null)e.textContent=String(text);if(className)e.className=className;return e;}
-function notify(msg){$("notice").textContent=msg;$("notice").classList.add("show");clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$("notice").classList.remove("show"),3500);}
-const resultMap=()=>new Map([...(state.results||[]),...(state.games||[])].map(g=>[g.id,g]));
-function initials(name){return name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,3).join("").toLocaleUpperCase("pt-BR");}
-function settle(){
- const map=resultMap();let changed=false;
- for(const p of predictions){const game=map.get(p.id);if(!game)continue;if(game.status==="cancelled"){if(!p.cancelled||p.points!=null){p.cancelled=true;p.points=null;p.result=null;changed=true;}continue;}
- const points=scorePrediction(p,game);if(points!==null&&(p.points!==points||p.result?.[0]!==game.homeScore||p.result?.[1]!==game.awayScore||p.cancelled)){p.points=points;p.cancelled=false;p.result=[game.homeScore,game.awayScore];changed=true;}}
- if(changed)save();
+function sourceBar(){
+ const b=$('source-bar');b.classList.toggle('error',state.mode!=='live-data'||state.error);
+ let msg=sourceLoading&&!state.updatedAt?'Carregando calendário…':state.mode==='live-data'?(state.error?'Fonte com atraso • novos palpites bloqueados':'JOGOS REAIS · Football-Data.org · Atualizado '+stamp.format(new Date(state.updatedAt))+' · Placares podem ter atraso'):'Dados reais temporariamente indisponíveis. Nenhum jogo fictício é exibido como real.';
+ if(state.updatedAt&&Date.now()-Date.parse(state.updatedAt)>45*60000){msg='Fonte desatualizada • novos palpites bloqueados';b.classList.add('error')}
+ b.querySelector('span').textContent=msg;
 }
-function status(){
- const e=$("data-status");e.replaceChildren();e.className="data-status";
- if(state.mode==="demo"){e.classList.add("demo");e.append(node("strong","MODO DEMONSTRAÇÃO • CLUBES FICTÍCIOS"),node("span","A fonte real ainda não está configurada. Não há partidas ao vivo ou placares reais nesta demonstração."));}
- else if(state.mode==="unavailable"){e.classList.add("error");e.append(node("strong","DADOS REAIS INDISPONÍVEIS"),node("span","Fonte: "+(state.source||"Football-Data.org")+". Nenhuma partida fictícia será apresentada como real."));}
- else{const stale=state.error||!state.updatedAt||Date.now()-Date.parse(state.updatedAt)>MAX_AGE_MS;
- if(stale)e.classList.add("error");e.append(node("strong",stale?"FONTE COM ATRASO • PALPITES BLOQUEADOS":"JOGOS REAIS • PLACARES COM ATRASO (PLANO GRÁTIS)"),node("span","Fonte: "+state.source+" · Última atualização: "+(state.updatedAt?fmt.format(new Date(state.updatedAt))+" (Brasília)":"indisponível")+". Consulta automática a cada 15 min enquanto a arena é utilizada; o provedor pode ter atraso. Cobertura: 12 competições."));if(state.limited)e.append(node("span","Exibição limitada às primeiras 1.000 partidas do snapshot."));}
+function team(name){const l=n('div',null,'teamline');l.append(n('span',initials(name),'crest'),n('strong',name));return l}
+function fav(g){const b=button(favorites.has(g.id)?'★':'☆','fav'+(favorites.has(g.id)?' on':''),()=>{if(favorites.has(g.id))favorites.delete(g.id);else favorites.add(g.id);try{localStorage.setItem('mrpradobett-favs',JSON.stringify([...favorites]))}catch{} renderGames()});b.setAttribute('aria-label',(favorites.has(g.id)?'Remover favorito: ':'Favoritar: ')+g.home+' × '+g.away);return b}
+function choose(g,choice){if(!isPlayable(g)){notify('Palpite indisponível para esta partida.');return}if(slip.get(g.id)?.choice===choice)slip.delete(g.id);else {if(!slip.has(g.id)&&slip.size>=MAX_LEGS){notify('Máximo de 8 jogos por boletim.');return}slip.set(g.id,{game:g,choice,odd:g.odds[choice]})}submitNonce=null;renderGames();renderSlip()}
+function odds(g,showScore=true){
+ if(!g.odds||!isPlayable(g)){const el=n('div',null,'scoreline');if(Number.isInteger(g.homeScore)&&Number.isInteger(g.awayScore))el.append(n('b',g.homeScore+' × '+g.awayScore),n('span',g.statusLabel));else el.append(n('span',g.statusLabel||'Indisponível'));return el}
+ const el=n('div',null,'odd-set');for(const [choice,name] of Object.entries(legNames)){const b=button(null,'odd-button'+(slip.get(g.id)?.choice===choice?' selected':''),()=>choose(g,choice));b.append(n('small',name),n('b',decimal.format(g.odds[choice])));b.setAttribute('aria-label',g.home+' × '+g.away+', '+name+', odd simulada '+decimal.format(g.odds[choice]));b.setAttribute('aria-pressed',String(slip.get(g.id)?.choice===choice));el.append(b)}return el
 }
-function card(game){
- const el=node("article",null,"game-card"),head=node("header");head.append(node("span",game.league+(game.country?" · "+game.country:""),"league"),node("span",game.statusLabel,"badge "+(state.mode==="demo"?"demo":game.status)));
- const teams=node("div",null,"teams");for(const [key,name] of [["home",game.home],["away",game.away]]){
- const team=node("div",null,"team "+key);team.append(node("span",initials(name),"crest"),node("strong",name));if(key==="away"){const has=game.homeScore!=null&&game.awayScore!=null;teams.append(node("span",has?game.homeScore+" × "+game.awayScore:"VS","versus"));}teams.append(team);}
- const kickoff=node("span",fmt.format(new Date(game.kickoff))+" · Brasília"+(game.elapsed!=null?" · "+game.elapsed+" min no último registro":""),"kickoff");
- const p=predictions.find(x=>x.id===game.id),btn=node("button",eligible(game,state)?(p?"Editar palpite "+p.home+" × "+p.away:"Dar palpite gratuito"):(p?"Meu palpite: "+p.home+" × "+p.away:"Palpite indisponível"),"primary");btn.type="button";btn.disabled=!eligible(game,state);btn.addEventListener("click",()=>open(game.id));
- el.append(head,teams,kickoff);
- if(game.odds){const odds=node("div",null,"sim-odds");odds.append(node("small","ODDS SIMULADAS • SEM VALOR MONETÁRIO","odds-caption"));const values=node("div",null,"odds-values");for(const [name,val] of [["Casa",game.odds.home],["Empate",game.odds.draw],["Fora",game.odds.away]]){const b=node("div",null,"odd");b.append(node("small",name),node("b",val.toFixed(2).replace(".",",")));values.append(b);}odds.append(values,node("small",game.odds.basis==="classificacao"?"Estimativa simples pela classificação":"Estimativa neutra (classificação indisponível)","odds-caption"));el.append(odds);}
- el.append(btn,node("small",state.mode==="demo"?"Partida fictícia. Não representa jogo real.":game.status==="scheduled"?"Palpite encerra no início da partida.":"Status da fonte, sujeito a atraso.","card-note"));return el;
+function highlight(g){const e=n('article',null,'highlight'),meta=n('div',null,'highlight-meta');meta.append(n('span',parseTime(g)+' · '+(localDay(new Date(g.kickoff))===localDay(new Date())?'Hoje':'Amanhã')),n('span',g.league),fav(g));const teams=n('div',null,'teams-compact');teams.append(team(g.home),team(g.away));e.append(meta,teams,odds(g));return e}
+function match(g){const e=n('article',null,'match-row'),left=n('div',null,'match-main'),time=n('div',null,'match-time'),names=n('div');time.append(n('b',parseTime(g)),n('small',g.statusLabel||g.status,g.status==='playing'?'playing':''));names.append(team(g.home),team(g.away));left.append(time,names,fav(g));e.append(left,odds(g));if(isPlayable(g))e.append(n('small',g.odds.basis==='classificacao'?'Estimativa pela classificação':'Estimativa neutra','odds-caption'));return e}
+const leagueKey=g=>g.league+'|'+g.country;
+const matching=(g,wanted)=>wanted==='both'||wanted==='live'&&g.status==='playing'||wanted==='today'&&localDay(new Date(g.kickoff))===localDay(new Date())||wanted==='tomorrow'&&localDay(new Date(g.kickoff))===localDay(new Date(Date.now()+86400000));
+const strip=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function renderGames(){
+ const all=state.mode==='live-data'?state.games:[], leagues=new Map();for(const g of all){const k=leagueKey(g);if(!leagues.has(k))leagues.set(k,{name:g.league,country:g.country,count:0});leagues.get(k).count++;}
+ $('live-count').textContent=all.filter(g=>g.status==='playing').length;$('football-count').textContent=all.length;
+ const links=$('league-links');links.replaceChildren();const allBtn=button(null,league==='all'?'active':'',()=>{league='all';switchView('games');renderGames()});allBtn.append(n('span','⚽'),n('span','Todas'),n('span',all.length,'count'));links.append(allBtn);
+ for(const [k,l] of leagues){const btn=button(null,league===k?'active':'',()=>{league=k;switchView('games');renderGames()});btn.append(n('span',initials(l.name).slice(0,2)),n('span',l.name),n('span',l.count,'count'));links.append(btn)}
+ const list=$('highlight-list');list.replaceChildren();const highlights=all.filter(g=>isPlayable(g)).sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff)).slice(0,8);
+ if(highlights.length)highlights.forEach(g=>list.append(highlight(g)));else list.append(n('p','Sem próximas partidas disponíveis no momento.','mini-empty'));
+ const q=strip($('search').value.trim()),rows=all.filter(g=>matching(g,day)&&(league==='all'||leagueKey(g)===league)&&(statusFilter==='all'||g.status===statusFilter)&&(!favoritesOnly||favorites.has(g.id))&&(!q||strip([g.home,g.away,g.league,g.country].join(' ')).includes(q)));
+ const titles={today:'Partidas de hoje',tomorrow:'Partidas de amanhã',both:'Programação',live:'Partidas em andamento'};
+ $('matches-title').textContent=titles[day];$('league-filter-label').textContent=league==='all'?'TODAS AS COMPETIÇÕES':league.split('|')[0].toUpperCase();
+ const host=$('games-list');host.replaceChildren();if(!rows.length){host.append(n('p',sourceLoading?'Carregando partidas…':'Nenhuma partida neste filtro.','empty'));return}
+ const groups=new Map();for(const g of rows){const k=leagueKey(g);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(g)}
+ for(const [k,items] of groups){const sec=n('section',null,'league-section'),head=n('div',null,'league-title');head.append(n('span','⚽'),n('b',items[0].league+' · '+items[0].country),n('small',items.length+' jogo'+(items.length!==1?'s':'')));const market=n('div',null,'market-title');market.append(n('span','PARTIDA / HORÁRIO'),n('span','RESULTADO · 1 / X / 2'));sec.append(head,market);items.forEach(g=>sec.append(match(g)));host.append(sec)}
 }
-function showGames(){
- $("simulate-demo").hidden=state.mode!=="demo";$("day-tabs").hidden=state.mode==="demo";
- const q=$("search").value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,""),list=$("games-list");list.replaceChildren();
- const current=Date.now(),wanted=localDay(new Date(current+(dayFilter==="tomorrow"?86400000:0)));
- const games=state.games.filter(g=>(state.mode==="demo"||localDay(new Date(g.kickoff))===wanted)&&(filter==="all"||g.status===filter)&&(!q||[g.home,g.away,g.league,g.country].join(" ").toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(q)));
- if(!games.length){list.append(node("p",initial?"Carregando partidas…":state.mode==="unavailable"?"Aguarde uma atualização da fonte.":"Nenhuma partida neste filtro.","empty"));return;}
- games.forEach(g=>list.append(card(g)));
+function renderAccount(){
+ const host=$('account-area');host.replaceChildren();const p=account.player;
+ if(!p){host.append(button('Entrar','quiet',()=>openAuth('login')),button('Criar conta','primary',()=>openAuth('register')))}
+ else{const info=n('div',null,'account-info');info.append(n('b',num.format(p.balance)+' créditos'),n('small','@'+p.nickname));host.append(info,button('Sair','quiet',async()=>{try{await api({action:'logout'});account.player=null;account.tickets=[];renderAccount();renderSlip();renderTickets();notify('Sessão encerrada.')}catch(e){notify(e.message)}}))}
+ $('balance-box').hidden=!p;if(p){$('balance').textContent=num.format(p.balance);$('ad-btn').hidden=!p.rewardAvailable;}
 }
-function showPredictions(){
- settle();const all=predictions.filter(p=>!p.demo),demos=predictions.filter(p=>p.demo);
- $("score-total").textContent=all.reduce((n,p)=>n+(p.points||0),0);$("total-predictions").textContent=all.length;$("exact-predictions").textContent=all.filter(p=>p.points===3).length;$("outcome-predictions").textContent=all.filter(p=>p.points===1).length;
- const list=$("predictions-list");list.replaceChildren();
- if(!predictions.length){list.append(node("p","Você ainda não salvou palpites neste aparelho.","empty"));return;}
- for(const [group,items] of [["Partidas reais",all],["Demonstração — "+demos.reduce((n,p)=>n+(p.points||0),0)+" pontos de teste (separados)",demos]])if(items.length){list.append(node("h3",group));for(const p of [...items].reverse()){
- const row=node("div",null,"prediction-row"),label=node("div");label.append(node("strong",p.homeName+" × "+p.awayName),node("small","Seu palpite "+p.home+" × "+p.away+(Array.isArray(p.result)?" · Final "+p.result.join(" × "):"")));row.append(label,node("b",p.cancelled?"Cancelada / adiada":p.points!=null?p.points+" pontos":"Aguardando resultado"));list.append(row);}}
+function renderSlip(){
+ const list=$('slip-items');list.replaceChildren();$('selection-count').textContent=slip.size+' '+(slip.size===1?'seleção':'seleções');$('mobile-count').textContent=slip.size;$('slip-type').textContent=slip.size>1?'Múltiplo':'Simples';$('slip-form').hidden=!slip.size;
+ if(!slip.size){const e=n('div',null,'empty');e.append(n('span','☷','empty-icon'),n('b','Nenhuma seleção'),n('p','Escolha 1, X ou 2 em uma partida para começar.','small-note'));list.append(e);$('slip-message').textContent='';return}
+ for(const [id,{game:g,choice,odd}]of slip){const e=n('div',null,'slip-item'),l=n('div');l.append(n('h3',g.home+' × '+g.away),n('small',g.league+' · '+stamp.format(new Date(g.kickoff))),n('div',legNames[choice]+' '+labelTeam(g,choice),'slip-choice'));const r=n('div');r.append(n('b',decimal.format(odd)),button('×','icon-btn',()=>{slip.delete(id);submitNonce=null;renderGames();renderSlip()}));e.append(l,r);list.append(e)}renderTotal();
 }
-function render(){status();showGames();showPredictions();}
-function switchView(name){if(!["games","predictions","rules"].includes(name))return;view=name;for(const id of ["games","predictions","rules"])$(id+"-view").hidden=id!==name;document.querySelectorAll(".nav-btn").forEach(b=>{b.classList.toggle("active",b.dataset.view===name);if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});window.scrollTo({top:0,behavior:"auto"});}
-function open(id){
- const game=state.games.find(g=>g.id===id);if(!eligible(game,state)){notify("Esta partida não está disponível para novos palpites.");return;}
- const p=predictions.find(x=>x.id===id);selected=id;$("modal-title").textContent="Seu palpite";$("modal-info").textContent=game.home+" × "+game.away+(state.mode==="demo"?" • Exemplo fictício":"");$("home-label").textContent=game.home;$("away-label").textContent=game.away;$("home-score").value=p?.home??0;$("away-score").value=p?.away??0;$("modal-message").textContent="";$("prediction-modal").showModal();
+function renderTotal(){
+ const stake=Number($('stake').value),mult=Math.round([...slip.values()].reduce((x,s)=>x*s.odd,1)*100)/100,ok=Number.isInteger(stake)&&stake>=1&&stake<=MAX_STAKE&&mult<=MAX_MULT;
+ $('combined').textContent=decimal.format(mult);$('potential').textContent=ok?num.format(Math.min(100000,Math.floor(stake*mult))):'—';
+ const p=account.player;$('submit-ticket').textContent=p?'Confirmar boletim fictício':'Entre para confirmar';$('submit-ticket').disabled=actionBusy||!ok||!!p&&p.balance<stake||!slip.size;
+ $('slip-message').textContent=mult>MAX_MULT?'Limite de multiplicador: 1.000.':p&&p.balance<stake?'Saldo fictício insuficiente.':!ok?'Informe de 1 a 500 créditos.':'';
 }
-$("prediction-form").addEventListener("submit",e=>{
- e.preventDefault();const game=state.games.find(x=>x.id===selected),home=Number($("home-score").value),away=Number($("away-score").value);if(!eligible(game,state)){$("modal-message").textContent="A partida iniciou ou os dados ficaram indisponíveis.";return;}
- if(!Number.isInteger(home)||!Number.isInteger(away)||home<0||away<0||home>20||away>20){$("modal-message").textContent="Informe placares inteiros de 0 a 20.";return;}
- const p={id:game.id,home,away,homeName:game.home,awayName:game.away,kickoff:game.kickoff,demo:state.mode==="demo",points:null};
- predictions=[...predictions.filter(x=>x.id!==game.id),p].slice(-500);if(!save())notify("Palpite salvo só nesta sessão (armazenamento indisponível).");else notify("Palpite gratuito salvo!");$("prediction-modal").close();render();
-});
-document.querySelector(".modal-close").addEventListener("click",()=>$("prediction-modal").close());document.querySelectorAll("[data-view]").forEach(e=>e.addEventListener("click",()=>switchView(e.dataset.view)));
-document.querySelectorAll("[data-day]").forEach(b=>b.addEventListener("click",()=>{dayFilter=b.dataset.day;document.querySelectorAll("[data-day]").forEach(el=>el.setAttribute("aria-pressed",String(el===b)));showGames();}));
- document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(el=>el.setAttribute("aria-pressed",String(el===b)));showGames();}));
-$("search").addEventListener("input",showGames);
-$("reset-points").addEventListener("click",()=>{if(!confirm("Apagar todos os seus palpites e pontos salvos neste aparelho?"))return;predictions=[];save();render();notify("Dados locais removidos.");});
-async function refresh(manual=false){
- if(loading)return;if(manual&&Date.now()-lastRefresh<30000){notify("Aguarde 30 segundos antes de atualizar novamente.");return;}lastRefresh=Date.now();loading=true;$("refresh").disabled=true;
- try{
- const res=await fetch("./api/football",{cache:"no-store",headers:{accept:"application/json"},signal:AbortSignal.timeout(10000)});
- if(!res.headers.get("content-type")?.includes("application/json"))throw Error("no connector");
- const result=await res.json();if(!validSnapshot(result))throw Error("invalid snapshot");
- if(result.mode==="demo"){if(state.mode!=="demo")state=demo();}
- else if(result.mode==="unavailable"&&state.mode==="live-data"){state={...state,error:true};}
- else state=result;
- }catch{if(state.mode==="live-data")state={...state,error:true};else if(state.mode!=="unavailable"||initial)state=demo();}
- finally{loading=false;initial=false;$("refresh").disabled=false;render();}
+function renderTickets(){
+ const p=account.player,host=$('tickets-list'),summary=$('summary');host.replaceChildren();summary.replaceChildren();
+ if(!p){const e=n('div',null,'empty');e.append(n('p','Crie uma conta para salvar seus boletins entre dispositivos.'),button('Criar conta','primary',()=>openAuth('register')));host.append(e)}
+ else{for(const [k,v] of [['CRÉDITOS',p.balance],['BOLETINS ENCERRADOS',p.settled],['ACERTOS',p.wins]]){const box=n('div');box.append(n('small',k),n('b',num.format(v)));summary.append(box)}if(!account.tickets.length)host.append(n('p','Nenhum boletim cadastrado. Selecione os jogos da rodada.','empty'));
+ for(const t of account.tickets){const e=n('article',null,'ticket'),h=n('header');h.append(n('h3',(t.selections.length>1?'Múltiplo':'Simples')+' · '+stamp.format(new Date(t.createdAt))),n('span',({pending:'Pendente',won:'Acertou',lost:'Não acertou',void:'Anulado'})[t.status]||t.status,'badge '+t.status));e.append(h);for(const l of t.selections){const row=n('div',null,'ticket-leg'),a=n('div');a.append(n('b',l.home+' × '+l.away),n('small',legNames[l.choice]+' · '+decimal.format(l.odd)));row.append(a,n('b',({pending:'Aguardando',won:'✓',lost:'×',void:'Anulada'})[l.result]||'Aguardando'));e.append(row)}const bottom=n('div',null,'ticket-bottom');bottom.append(n('span','Créditos: '+num.format(t.stake)),n('span','Multiplicador: '+decimal.format(t.multiplier)),n('span',t.payout==null?'Aguardando':'Retorno fictício: '+num.format(t.payout)));e.append(bottom);host.append(e)}}
+ const legacy=storage('mrprado-demo-predictions-v2',[]);$('legacy').hidden=!Array.isArray(legacy)||!legacy.length;$('legacy-list').replaceChildren();if(Array.isArray(legacy))for(const l of legacy.slice(-20).reverse())$('legacy-list').append(n('div',String(l.homeName||'')+' × '+String(l.awayName||'')+' · '+l.home+' × '+l.away,'ticket'));
 }
-$("simulate-demo").addEventListener("click",()=>{if(state.mode!=="demo")return;const results=[[2,1],[1,1],[0,2]];state.games=state.games.map((g,i)=>g.status==="scheduled"?{...g,status:"finished",statusLabel:"Resultado simulado",homeScore:results[i%3][0],awayScore:results[i%3][1]}:g);render();notify("Resultados fictícios simulados. Pontos separados.");});
-$("refresh").addEventListener("click",()=>refresh(true));render();refresh();setInterval(()=>{if(!document.hidden&&(state.mode==="unavailable"||Date.now()-lastRefresh>=120000))refresh()},30000);setInterval(()=>{if(!document.hidden){status();showGames()}},30000);
+function renderRanking(){const h=$('ranking-list');h.replaceChildren();if(!account.ranking.length){h.append(n('p','O ranking começa quando os primeiros boletins forem encerrados.','empty'));return}for(const p of account.ranking){const e=n('div',null,'rank-row');e.append(n('span',p.rank<=3?['🥇','🥈','🥉'][p.rank-1]:String(p.rank)),n('strong',p.nickname),n('span',p.wins+' / '+p.settled),n('span',(p.netScore>0?'+':'')+num.format(p.netScore),p.netScore>=0?'positive':'negative'));h.append(e)}}
+function renderAll(){sourceBar();syncSlip();renderGames();renderAccount();renderSlip();renderTickets();renderRanking()}
+function switchView(v){view=v;for(const key of ['games','tickets','ranking','rules'])$(key+'-view').hidden=key!==v;document.querySelectorAll('[data-nav]').forEach(b=>{const active=b.dataset.nav===v||(v==='games'&&((day==='live'&&b.dataset.nav==='live')||(day==='both'&&b.dataset.nav==='schedule')));b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});window.scrollTo({top:0,behavior:'auto'})}
+function setDay(d){day=d;statusFilter='all';$('state-filter').value='all';document.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.day===d)));switchView('games');renderGames()}
+document.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.nav;if(v==='live')setDay('live');else if(v==='schedule')setDay('both');else if(v==='games'){league='all';setDay('today')}else{switchView(v);refreshAccount()}}));document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>setDay(b.dataset.day)));$('state-filter').addEventListener('change',()=>{statusFilter=$('state-filter').value;renderGames()});$('search').addEventListener('input',()=>{if(view!=='games')switchView('games');renderGames()});$('favorites').addEventListener('click',()=>{favoritesOnly=!favoritesOnly;$('favorites').setAttribute('aria-pressed',String(favoritesOnly));renderGames()});
+function openAuth(mode){authMode=mode;$('auth-form').hidden=false;$('created').hidden=true;$('auth-form').reset();$('auth-title').textContent=mode==='register'?'Crie sua conta gratuita':'Entre na sua conta';$('auth-detail').textContent=mode==='register'?'Ganhe 1.000 créditos fictícios. Use um apelido, não seu nome real.':'Informe o apelido e o código privado gerado ao cadastrar.';$('access-field').hidden=mode==='register';$('access-code').required=mode==='login';$('accept-field').hidden=mode==='login';$('accept').required=mode==='register';$('auth-submit').textContent=mode==='register'?'Criar conta':'Entrar';$('switch-auth').textContent=mode==='register'?'Já tenho conta':'Criar conta gratuita';$('auth-error').textContent='';if(!$('auth-modal').open)$('auth-modal').showModal()}
+$('auth-modal').querySelector('.modal-close').addEventListener('click',()=>$('auth-modal').close());$('switch-auth').addEventListener('click',()=>openAuth(authMode==='register'?'login':'register'));
+$('auth-form').addEventListener('submit',async e=>{e.preventDefault();if(actionBusy)return;actionBusy=true;$('auth-submit').disabled=true;$('auth-error').textContent='';try{const r=await api({action:authMode,nickname:$('nickname').value,accessCode:$('access-code').value,accept:$('accept').checked});if(authMode==='register'){$('auth-form').hidden=true;$('created').hidden=false;$('new-code').textContent=r.accessCode;account.player=r.player;renderAccount();renderSlip()}else{$('auth-modal').close();notify('Você entrou na arena.')}await refreshAccount()}catch(e){$('auth-error').textContent=e.message}finally{actionBusy=false;$('auth-submit').disabled=false;renderTotal()}});
+$('copy-code').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('new-code').textContent);notify('Código copiado. Guarde em segurança.')}catch{notify('Selecione o código e copie manualmente.')}});$('finish-signup').addEventListener('click',()=>{$('new-code').textContent='';$('auth-modal').close();notify('Conta criada. Bons palpites!')});$('auth-modal').addEventListener('cancel',e=>{if(!$('created').hidden)e.preventDefault()});
+$('stake').addEventListener('input',()=>{submitNonce=null;renderTotal()});$('clear-slip').addEventListener('click',()=>{slip.clear();submitNonce=null;renderGames();renderSlip()});$('open-slip').addEventListener('click',()=>$('slip').classList.add('open'));$('close-slip').addEventListener('click',()=>$('slip').classList.remove('open'));
+$('submit-ticket').addEventListener('click',async()=>{if(actionBusy)return;if(!account.player){openAuth('login');return}if(!slip.size)return;actionBusy=true;renderTotal();submitNonce=submitNonce||crypto.randomUUID();try{await api({action:'ticket',nonce:submitNonce,stake:Number($('stake').value),selections:[...slip.values()].map(s=>({gameId:s.game.id,choice:s.choice,odd:s.odd}))});slip.clear();submitNonce=null;$('slip').classList.remove('open');await refreshAccount();renderGames();renderSlip();notify('Boletim fictício salvo.')}catch(e){notify(e.message);await refreshSource();await refreshAccount()}finally{actionBusy=false;renderTotal()}});
+const adSlides=[['Sua arena esportiva','Acompanhe as partidas reais do dia.'],['Jogue no seu ritmo','Faça seus palpites gratuitamente, sem qualquer valor financeiro.'],['Mr Prado Bett','Créditos são apenas de entretenimento. Não são dinheiro.']];
+$('ad-btn').addEventListener('click',async()=>{try{adInfo=await api({action:'ad-start'});$('ad-modal').showModal();$('claim-ad').disabled=true;clearInterval(adTimer);const tick=()=>{const left=Math.max(0,Math.ceil((adInfo.readyAt-Date.now())/1000)),elapsed=15-left,i=Math.min(2,Math.floor(elapsed/5));$('ad-title').textContent=adSlides[i][0];$('ad-text').textContent=adSlides[i][1];$('ad-progress').value=elapsed;$('ad-counter').textContent=left?left+' segundos restantes.':'Anúncio demonstrativo concluído.';$('claim-ad').disabled=left>0;if(!left)clearInterval(adTimer)};tick();adTimer=setInterval(tick,250)}catch(e){notify(e.message)}});$('ad-modal').querySelector('.modal-close').addEventListener('click',()=>$('ad-modal').close());$('ad-modal').addEventListener('close',()=>{clearInterval(adTimer);adInfo=null});$('claim-ad').addEventListener('click',async()=>{if(!adInfo||actionBusy)return;actionBusy=true;$('claim-ad').disabled=true;try{await api({action:'ad-claim',id:adInfo.id});$('ad-modal').close();await refreshAccount();notify('200 créditos fictícios recuperados.')}catch(e){notify(e.message)}finally{actionBusy=false}});
+async function refreshSource(){if(sourceLoading)return;sourceLoading=true;$('refresh').disabled=true;sourceBar();try{const res=await fetch('./api/football',{cache:'no-store',signal:AbortSignal.timeout(10000)});const result=await res.json();if(!validSnapshot(result)||result.mode!=='live-data'){if(state.mode==='live-data')state={...state,error:true};else state={mode:'unavailable',games:[],results:[],error:true};}else state=result;}catch{state={...state,error:true};}finally{sourceLoading=false;lastRefresh=Date.now();$('refresh').disabled=false;sourceBar();syncSlip();renderGames();renderSlip()}}
+async function refreshAccount(){if(accountLoading)return;accountLoading=true;try{account=await api();renderAccount();renderSlip();renderTickets();renderRanking()}catch(e){if(account.player)notify(e.message)}finally{accountLoading=false}}
+$('refresh').addEventListener('click',()=>{refreshSource();refreshAccount()});renderAll();refreshSource();refreshAccount();
+setInterval(()=>{if(!document.hidden){if(state.mode!=='live-data'||Date.now()-lastRefresh>=120000)refreshSource();refreshAccount();sourceBar();}},30000);

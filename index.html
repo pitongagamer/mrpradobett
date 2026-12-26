@@ -1,1 +1,80 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101923"><meta name="description" content="MrPradoBett — palpites de futebol com pontos virtuais gratuitos, sem apostas em dinheiro."><title>MrPradoBett • Arena de palpites</title><link rel="stylesheet" href="./style.css?v=3"></head><body><div class="layout"><aside class="sidebar"><a class="brand" href="./"><span class="brand-icon">MP</span><span>MR PRADO <b>BETT</b><small>ARENA DE PALPITES</small></span></a><p class="aside-label">EXPLORAR</p><nav aria-label="Navegação"><button class="nav-btn active" data-view="games">⚽ <span>Partidas</span></button><button class="nav-btn" data-view="predictions">◎ <span>Meus palpites</span></button><button class="nav-btn" data-view="rules">ⓘ <span>Como funciona</span></button></nav><div class="sidebar-note"><strong>100% diversão</strong><p>Sem apostas em dinheiro, depósito, saque ou premiação financeira.</p></div></aside><main><header class="topbar"><div><span class="eyebrow">CLUBE DE PALPITES</span><h1>Entre na rodada.</h1></div><div class="score-panel" aria-label="Pontos virtuais"><span>SEUS PONTOS <b id="score-total">0</b></span><small>Virtuais • gratuitos</small></div></header><section class="hero"><div><span class="eyebrow">⚽ FUTEBOL • PALPITE ESPORTIVO</span><h2>A emoção do jogo,<br>o prazer de acertar.</h2><p>Acompanhe os jogos do dia e as estimativas simuladas. Faça palpites gratuitos de placar.</p><button class="hero-link" data-view="predictions">Ver meus palpites →</button></div><div class="hero-graphic" aria-hidden="true"><span class="pitch-circle"></span><span class="ball">⚽</span><span class="graphic-tag">+3 EXATO</span></div></section><div id="data-status" class="data-status" role="status"><span>Carregando partidas…</span></div><section id="games-view" class="content"><div class="section-heading"><div><span class="eyebrow">RODADA DE FUTEBOL</span><h2>Partidas</h2></div><button id="refresh" class="secondary" type="button">↻ Atualizar dados</button></div><div id="day-tabs" class="tabs day-tabs" aria-label="Dia das partidas"><button data-day="today" aria-pressed="true">Hoje</button><button data-day="tomorrow" aria-pressed="false">Amanhã</button></div><div class="tools"><div class="tabs" aria-label="Filtrar partidas"><button data-filter="all" aria-pressed="true">Todas</button><button data-filter="scheduled" aria-pressed="false">Agendadas</button><button data-filter="playing" aria-pressed="false">Em andamento</button><button data-filter="finished" aria-pressed="false">Encerradas</button></div><label class="search"><span class="sr-only">Buscar clube ou competição</span><input id="search" type="search" placeholder="Buscar clube ou competição"></label></div><div id="games-list" class="games-list"></div><button id="simulate-demo" class="secondary demo-action" hidden>Simular resultados de demonstração</button></section><section id="predictions-view" class="content" hidden><div class="section-heading"><div><span class="eyebrow">SEU DESEMPENHO</span><h2>Meus palpites</h2></div><button class="secondary" data-view="games">Voltar às partidas</button></div><div class="summary"><div><small>PALPITES</small><strong id="total-predictions">0</strong></div><div><small>PLACARES EXATOS</small><strong id="exact-predictions">0</strong></div><div><small>RESULTADOS CERTOS</small><strong id="outcome-predictions">0</strong></div></div><p class="note">Pontos e palpites são salvos neste dispositivo. Não são dinheiro, não podem ser trocados e não existe prêmio.</p><div id="predictions-list"></div></section><section id="rules-view" class="content" hidden><div class="section-heading"><div><span class="eyebrow">JOGUE COM LEVEZA</span><h2>Como funciona</h2></div></div><div class="rules-grid"><article><span>01</span><h3>Escolha a partida</h3><p>Palpites abrem apenas para jogos agendados antes do início. Dados indisponíveis ou antigos bloqueiam a entrada.</p></article><article><span>02</span><h3>Preveja o placar</h3><p>Selecione os gols de cada equipe, de zero a vinte. Você pode ajustar até o horário de início.</p></article><article><span>03</span><h3>Conte os pontos</h3><p>Placar exato: 3 pontos. Apenas vencedor ou empate correto: 1 ponto. Demais: 0. As cobranças de pênaltis não entram no placar de jogo.</p></article></div><p class="note">Este é um jogo de entretenimento gratuito. Não há dinheiro, compra de pontos, depósito, saque, prêmios ou conversão para qualquer valor. Odds são estimativas ilustrativas, não cotações de casas de apostas, e não alteram a pontuação fixa. Resultados reais dependem da fonte autorizada e podem ter atraso.</p><button id="reset-points" class="secondary">Limpar meus dados deste aparelho</button></section><footer><span>MR PRADO BETT • Jogo independente de palpites esportivos.</span><span>Dados e resultados sujeitos à disponibilidade da fonte. Pontos não possuem valor econômico.</span><span>Football data provided by the Football-Data.org API</span></footer></main></div><nav class="mobile-nav" aria-label="Navegação móvel"><button class="nav-btn active" data-view="games">⚽<span>Partidas</span></button><button class="nav-btn" data-view="predictions">◎<span>Palpites</span></button><button class="nav-btn" data-view="rules">ⓘ<span>Regras</span></button></nav><dialog id="prediction-modal" aria-label="Palpite de placar"><form id="prediction-form"><button class="modal-close" type="button" aria-label="Fechar">×</button><span class="eyebrow">PALPITE GRATUITO</span><h2 id="modal-title">Seu palpite</h2><p id="modal-info" class="note"></p><div class="prediction-input"><label><span id="home-label"></span><input id="home-score" type="number" min="0" max="20" step="1" required inputmode="numeric" value="0"></label><span>×</span><label><span id="away-label"></span><input id="away-score" type="number" min="0" max="20" step="1" required inputmode="numeric" value="0"></label></div><p class="note">Não há aposta, custo ou prêmio. Pontos dependem do resultado final disponível.</p><button class="primary" type="submit">Salvar palpite gratuito</button><p id="modal-message" role="alert"></p></form></dialog><div id="notice" role="status" aria-live="polite"></div><script type="module" src="./main.js?v=3"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0e0c"><title>Mr Prado Bett • Esportes</title><link rel="stylesheet" href="./style.css?v=4"><script type="module" src="./main.js?v=4"></script></head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./"><span class="logo">MP</span><span>MRPRADO<b>BETT</b><small>ARENA ESPORTIVA</small></span></a>
+  <span class="product">⚽ Esportes</span>
+  <div class="top-search"><span aria-hidden="true">⌕</span><input id="search" type="search" aria-label="Buscar time, liga ou partida" placeholder="Buscar time, liga ou partida"></div>
+  <div class="account-area" id="account-area"><button id="login-btn" class="quiet">Entrar</button><button id="register-btn" class="primary">Criar conta</button></div>
+</header>
+<div class="layout">
+  <aside class="sidebar" aria-label="Menu esportivo">
+    <div class="side-brand">ARENA DE PALPITES</div>
+    <nav class="side-nav" aria-label="Navegação">
+      <button class="nav-btn" data-nav="live"><span class="nav-icon live-dot"></span>Em andamento<span id="live-count" class="count">0</span></button>
+      <button class="nav-btn active" data-nav="games"><span class="nav-icon">⌂</span>Início</button>
+      <button class="nav-btn" data-nav="schedule"><span class="nav-icon">▤</span>Programação</button>
+      <button class="nav-btn" data-nav="tickets"><span class="nav-icon">▧</span>Meus boletins</button>
+      <button class="nav-btn" data-nav="ranking"><span class="nav-icon">♜</span>Ranking</button>
+      <button class="nav-btn" data-nav="rules"><span class="nav-icon">ⓘ</span>Como funciona</button>
+    </nav>
+    <div class="side-heading">COMPETIÇÕES EM DESTAQUE</div>
+    <div class="league-links" id="league-links"></div>
+    <div class="side-heading">ESPORTES</div>
+    <button class="sport-link" data-nav="games"><span>⚽</span> Futebol <span class="count" id="football-count">0</span></button>
+    <div class="side-note"><b>100% recreativo</b><p>Créditos virtuais gratuitos, sem depósitos, compras, saques ou prêmios.</p></div>
+  </aside>
+  <main id="main">
+    <div class="source-bar" id="source-bar" role="status"><span>Carregando partidas reais…</span><button id="refresh" class="small-btn" type="button">↻ Atualizar</button></div>
+    <section id="games-view">
+      <div class="toolbar">
+        <button class="tab" data-day="live" aria-pressed="false"><span class="live-dot"></span> Em andamento</button>
+        <button class="tab" data-day="today" aria-pressed="true">Hoje</button>
+        <button class="tab" data-day="tomorrow" aria-pressed="false">Amanhã</button>
+        <button class="tab" data-day="both" aria-pressed="false">Programação</button>
+        <button class="tab favorite-tab" id="favorites" aria-pressed="false">☆ Favoritos</button>
+      </div>
+      <div class="section-header"><div><span class="eyebrow">FUTEBOL</span><h1>Esportes</h1></div><span class="subtle">Odds simuladas · 1 / X / 2</span></div>
+      <section id="highlights" class="highlights" aria-label="Próximos jogos">
+        <div class="section-header compact"><h2>Próximos jogos</h2><span class="subtle">Destaques da rodada</span></div>
+        <div id="highlight-list" class="highlight-list"></div>
+      </section>
+      <div class="section-header compact league-head"><div><span class="eyebrow" id="league-filter-label">TODAS AS COMPETIÇÕES</span><h2 id="matches-title">Partidas de hoje</h2></div><div class="status-filter"><label for="state-filter" class="sr-only">Situação</label><select id="state-filter"><option value="all">Todas</option><option value="scheduled">Agendadas</option><option value="playing">Em andamento</option><option value="finished">Encerradas</option></select></div></div>
+      <div id="games-list" aria-live="polite" class="games-list"></div>
+    </section>
+    <section id="tickets-view" hidden>
+      <div class="section-header"><div><span class="eyebrow">MINHA CONTA</span><h1>Meus boletins</h1></div></div>
+      <div class="account-summary" id="summary"></div><div id="tickets-list"></div>
+      <div id="legacy" hidden><h2>Histórico antigo no aparelho</h2><p class="subtle">Os palpites de placar anteriores continuam separados e não contam no ranking da nova arena.</p><div id="legacy-list"></div></div>
+    </section>
+    <section id="ranking-view" hidden>
+      <div class="section-header"><div><span class="eyebrow">COMUNIDADE</span><h1>Ranking</h1><p class="subtle">Classificação por desempenho nos boletins fictícios encerrados; créditos de anúncios não contam.</p></div></div>
+      <div class="ranking-panel"><div class="rank-row rank-head"><span>POS.</span><span>JOGADOR</span><span>ACERTOS</span><span>DESEMPENHO</span></div><div id="ranking-list"></div></div>
+    </section>
+    <section id="rules-view" hidden>
+      <div class="section-header"><div><span class="eyebrow">ENTRETENIMENTO</span><h1>Como funciona</h1></div></div>
+      <div class="rules-grid"><article><h2>Crie uma conta</h2><p>Escolha um apelido público e guarde o código de acesso gerado. Cada conta começa com 1.000 créditos fictícios.</p></article><article><h2>Monte seu boletim</h2><p>Escolha casa (1), empate (X) ou visitante (2) antes do início. Um jogo forma um simples; de 2 a 8 jogos diferentes formam um múltiplo.</p></article><article><h2>Resultado virtual</h2><p>As estimativas são calculadas pelo Mr Prado. Quando a fonte confirmar o resultado, o boletim é encerrado e o sistema atualiza os créditos fictícios. Partida cancelada tem seleção anulada. Nenhuma estimativa é uma recomendação financeira.</p></article><article><h2>Recupere seus créditos</h2><p>Se o saldo chegar a zero, você poderá optar por assistir ao anúncio demonstrativo do app e receber 200 créditos gratuitos, uma vez por dia. Isso não aumenta seu desempenho no ranking.</p></article></div>
+    </section>
+    <footer><strong>MR PRADO BETT • Simulador recreativo</strong><span>Créditos não têm valor econômico. Sem pagamentos, compra, saque ou prêmio.</span><span>Football data provided by the Football-Data.org API</span></footer>
+  </main>
+  <aside class="slip" id="slip" aria-label="Boletim de palpites">
+    <div class="slip-header"><h2>BOLETIM DE PALPITES</h2><button id="close-slip" class="icon-btn" aria-label="Fechar boletim">×</button></div>
+    <div class="slip-mode"><button id="slip-type" disabled>Simples</button><span id="selection-count">0 seleções</span></div>
+    <div id="slip-items" class="slip-items"></div>
+    <div id="slip-form" hidden>
+      <label class="stake-label" for="stake">Créditos fictícios da simulação</label><input id="stake" type="number" min="1" max="500" inputmode="numeric" value="10">
+      <div class="slip-total"><span>Multiplicador simulado</span><b id="combined">—</b></div>
+      <div class="slip-total"><span>Créditos possíveis (fictícios)</span><b id="potential">—</b></div>
+      <button id="submit-ticket" class="primary wide">Confirmar palpite gratuito</button><button id="clear-slip" class="quiet wide">Limpar boletim</button>
+      <p class="small-note">Sem valor financeiro. Multiplicadores ilustrativos e limitados; não há compra, conversão ou prêmio.</p>
+    </div>
+    <div class="slip-message" id="slip-message" role="status"></div>
+    <div class="balance-box" id="balance-box" hidden><span>SEUS CRÉDITOS VIRTUAIS</span><strong id="balance">0</strong><button id="ad-btn" class="primary wide" hidden>Assistir anúncio demonstrativo</button></div>
+  </aside>
+</div>
+<nav class="mobile-nav" aria-label="Navegação móvel"><button class="nav-btn active" data-nav="games">⚽<span>Esportes</span></button><button class="nav-btn" data-nav="tickets">▧<span>Boletins</span></button><button class="nav-btn" data-nav="ranking">♜<span>Ranking</span></button><button id="open-slip">☷<span>Seleções <b id="mobile-count">0</b></span></button></nav>
+<dialog id="auth-modal"><form id="auth-form"><button type="button" class="modal-close" aria-label="Fechar">×</button><h2 id="auth-title">Criar conta</h2><p id="auth-detail" class="subtle"></p><label>Apelido público<input id="nickname" name="nickname" minlength="3" maxlength="24" autocomplete="username" required pattern="[A-Za-z0-9_.-]{3,24}"></label><label id="access-field" hidden>Código de acesso<input id="access-code" type="password" autocomplete="current-password" minlength="32" maxlength="32"></label><label id="accept-field" class="checkbox-label"><input id="accept" type="checkbox"> Confirmo: créditos fictícios gratuitos, sem valor real nem prêmio financeiro.</label><p id="auth-error" role="alert" class="error"></p><button id="auth-submit" class="primary wide">Criar conta</button><button id="switch-auth" class="quiet wide" type="button">Já tenho conta</button></form><div id="created" hidden><h2>Conta criada!</h2><p>Você recebeu 1.000 créditos fictícios. Guarde este código privado; ele permite entrar na conta. Não existe recuperação por e-mail.</p><code id="new-code"></code><button id="copy-code" type="button" class="quiet wide">Copiar código</button><button id="finish-signup" class="primary wide" type="button">Entendi, guardei meu código</button></div></dialog>
+<dialog id="ad-modal"><div class="ad-content"><button type="button" class="modal-close" aria-label="Fechar anúncio">×</button><span class="eyebrow">ANÚNCIO DEMONSTRATIVO · DO APP</span><div class="ad-art"><span>⚽</span><h2 id="ad-title">Sua arena esportiva</h2><p id="ad-text">Acompanhe as partidas reais da rodada.</p></div><progress id="ad-progress" max="15" value="0"></progress><p id="ad-counter" class="subtle">15 segundos restantes.</p><button class="primary wide" id="claim-ad" disabled>Receber 200 créditos fictícios</button></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body></html>

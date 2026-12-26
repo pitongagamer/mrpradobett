@@ -15,3 +15,10 @@ Football-Data.org Free: 12 competições, entre elas Brasileirão Série A, Cham
 
 ## Testes
 node --test sports-test.mjs football-data-test.mjs
+
+## Arena recreativa com conta e boletins
+Migração separada e aditiva `migrations/0002_recreational_accounts.sql`: cria tabelas de contas por apelido, códigos aleatórios de acesso (128 bits), sessões, limites de autenticação, boletins e recuperação de créditos. Configure secret independente `ARENA_AUTH_SECRET` de 32 bytes aleatórios **somente** em produção. Não reutilize a chave de dados esportivos; não guarde secretos em Git. Sem e-mail, CPF, pagamento, depósitos, compra, saque, transferência ou prêmio.
+- 1.000 créditos fictícios por conta. Cada seleção 1/X/2 é recreativa, simples ou múltipla de até 8 jogos agendados; servidor valida a estimativa e a disponibilidade, deduz créditos virtualmente e encerra pelo resultado oficial do cache. Limites: 1–500 créditos por boletim, multiplicador combinado máximo 1.000, crédito de retorno fictício limitado a 100.000. Não há valor monetário. Anulações retornam a parte simulada conforme regra de seleção neutra. Ranking por desempenho líquido em boletins encerrados; bônus e saldo inicial não entram.
+- Recuperação apenas com saldo zero: anúncio **demonstrativo do próprio app**, 15 segundos, 200 créditos uma vez por dia no horário de Brasília. Sem rede de publicidade, receita ou integração paga. A espera e a emissão são verificadas pelo servidor. Nenhum saldo pode ser convertido ou comprado.
+- O código de acesso privado é exibido uma vez; a conta não tem recuperação por e-mail. O apelido e desempenho são públicos no ranking. O código é aleatório, com hash protegido por secret; cookies HttpOnly, Secure, SameSite e verificação de origem. Registros antigos no navegador ficam separados do ranking.
+- Testes: `node --test sports-test.mjs football-data-test.mjs arena-play-test.mjs`

@@ -1,1 +1,1 @@
-{"version":1,"include":["/api/football"],"exclude":[]}
+{"version":1,"include":["/api/football","/api/play"],"exclude":[]}
