@@ -6,6 +6,17 @@ const enc=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
 const hash=async v=>hex(await crypto.subtle.digest('SHA-256',enc.encode(v)));
+// A private per-deployment pepper and unique account ID protect weak human-chosen secrets.
+const PASSWORD_ROUNDS=20000; // bounded for Workers Free CPU; per-account and per-IP throttling also enforced
+const validPassword=v=>typeof v==='string'&&/^[!-~]{6,8}$/.test(v)&&/[a-z]/i.test(v)&&/[0-9]/.test(v);
+const commonPassword=v=>/^(?:abc123|abc12345|123abc|1234abcd|abcd1234|senha123|senha1|qwerty1|qwerty12|password1|admin123|prado123|123456a|a1234567)$/i.test(v);
+async function passwordHash(secret,id,password){
+ const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const peppered=await crypto.subtle.sign('HMAC',key,enc.encode('password-v1|'+id+'|'+password));
+ const material=await crypto.subtle.importKey('raw',peppered,'PBKDF2',false,['deriveBits']);
+ const derived=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('mrp-pw1|'+id),iterations:PASSWORD_ROUNDS},material,256);
+ return 'p1:'+hex(derived);
+}
 const safeJSON=v=>{try{return JSON.parse(v)}catch{return null}};
 const eq=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0};
 const playerFields='id,nickname,balance,net_score,wins,settled,created_at,last_reward_day';
@@ -33,7 +44,7 @@ export function resolveTicket(legs,snapshot,now,due){
 }
 export function buildTicket(snapshot,selections,stake,now){
  if(!snapshot||snapshot.mode!=='live-data'||snapshot.error||!snapshot.updatedAt||now-Date.parse(snapshot.updatedAt)>45*60000)throw err('Aguarde a atualização das partidas.');
- if(!Number.isInteger(stake)||stake<1||stake>MAX_STAKE)throw err('Use de 1 a 500 créditos fictícios.');
+ if(!Number.isInteger(stake)||stake<1||stake>MAX_STAKE)throw err('Use de P$ 1 a P$ 500 fictícios.');
  if(!Array.isArray(selections)||!selections.length||selections.length>MAX_LEGS)throw err('Selecione de 1 a 8 jogos diferentes.');
  const seen=new Set(),games=new Map(snapshot.games.map(g=>[g.id,g]));
  const legs=selections.map(s=>{
@@ -46,12 +57,17 @@ export function buildTicket(snapshot,selections,stake,now){
  return {legs,multiplier,due:Math.max(...legs.map(x=>Date.parse(x.kickoff)))};
 }
 async function currentSnapshot(db){const row=await query(db,'SELECT value FROM sports_cache WHERE key=?','football-data').first();return safeJSON(row?.value);}
-async function expireAndLimit(db,request,type,now,secret){
+async function expireAndLimit(db,request,type,now,secret,nickname){
  const ip=request.headers.get('CF-Connecting-IP')||'local';
  // Store a keyed pseudonymous bucket, never the IP address itself.
  const bucket=await hash(secret+'|'+type+'|'+ip+'|'+Math.floor(now/900000));
  const row=await query(db,'INSERT INTO arena_auth_limits(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts',bucket,now+1800000).first();
  if((row?.attempts||0)>(type==='register'?4:12))throw err('Muitas tentativas. Aguarde 15 minutos.',429);
+ if(type==='login'){
+  const key=await hash(secret+'|login-account|'+nickname.toLowerCase()+'|'+Math.floor(now/900000));
+  const accountLimit=await query(db,'INSERT INTO arena_auth_limits(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts',key,now+1800000).first();
+  if((accountLimit?.attempts||0)>8)throw err('Muitas tentativas. Aguarde 15 minutos.',429);
+ }
 }
 async function getPlayer(db,request,now){
  const cookie=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));
@@ -102,15 +118,24 @@ export async function handlePlay(context,now=Date.now()){
   const data=safeJSON(raw);if(!data||typeof data.action!=='string')throw err('Solicitação inválida.');
   if(['register','login'].includes(data.action)){
    const nickname=String(data.nickname||'').trim();if(!/^[A-Za-z0-9_.-]{3,24}$/.test(nickname))throw err('Apelido: 3 a 24 letras, números, ponto, hífen ou sublinhado.');
-   await expireAndLimit(db,request,data.action,now,env.ARENA_AUTH_SECRET);
+   await expireAndLimit(db,request,data.action,now,env.ARENA_AUTH_SECRET,nickname);
    if(data.action==='register'){
-    if(data.accept!==true)throw err('Confirme que os créditos são gratuitos e sem valor real.');
-    const id=random(),code=random(),access=await hash(env.ARENA_AUTH_SECRET+'|'+id+'|'+code);
+    if(data.accept!==true)throw err('Confirme que os Pradocoins são gratuitos e sem valor real.');
+    const password=data.accessCode;if(!validPassword(password))throw err('Escolha uma senha de 6 a 8 caracteres, com letra e número, sem espaços.');if(commonPassword(password)||password.toLowerCase()===nickname.toLowerCase())throw err('Escolha uma senha menos previsível, diferente do apelido.');const id=random(),access=await passwordHash(env.ARENA_AUTH_SECRET,id,password);
     try{await query(db,'INSERT INTO arena_players(id,nickname,access_hash,balance,created_at) VALUES(?,?,?,?,?)',id,nickname,access,START,now).run()}catch{throw err('Apelido indisponível.',409)}
-    return reply({player:{nickname,balance:START,netScore:0,wins:0,settled:0,rewardAvailable:false},accessCode:code},201,await session(db,id,now));
+    return reply({player:{nickname,balance:START,netScore:0,wins:0,settled:0,rewardAvailable:false}},201,await session(db,id,now));
    }
-   const code=String(data.accessCode||'').trim().toLowerCase(),p=await query(db,'SELECT id,access_hash FROM arena_players WHERE nickname=? COLLATE NOCASE',nickname).first();
-   if(!/^[a-f0-9]{32}$/.test(code)||!p||!eq(p.access_hash,await hash(env.ARENA_AUTH_SECRET+'|'+p.id+'|'+code)))throw err('Apelido ou código incorreto.',401);
+   const code=typeof data.accessCode==='string'?data.accessCode:'',p=await query(db,'SELECT id,access_hash FROM arena_players WHERE nickname=? COLLATE NOCASE',nickname).first();
+   let verified=false;
+   if(validPassword(code)){
+    // Derive even for nonexistent/legacy accounts to limit username timing leaks.
+    const expected=await passwordHash(env.ARENA_AUTH_SECRET,p?.id||'00000000000000000000000000000000',code);
+    verified=!!p&&eq(p.access_hash,expected);
+   }else if(/^[a-f0-9]{32}$/i.test(code)){
+    // Preserve earlier 128-bit generated access codes without rewriting users.
+    verified=!!p&&eq(p.access_hash,await hash(env.ARENA_AUTH_SECRET+'|'+p.id+'|'+code.toLowerCase()));
+   }
+   if(!verified)throw err('Apelido ou senha incorreta.',401);
    return reply({ok:true},200,await session(db,p.id,now));
   }
   const player=await getPlayer(db,request,now);if(!player)throw err('Entre em sua conta para continuar.',401);
